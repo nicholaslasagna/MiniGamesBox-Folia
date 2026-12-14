@@ -379,6 +379,10 @@ public class PluginMain extends JavaPlugin implements IPluginMain {
 
   @Override
   public void onDisable() {
+    User.stopCooldownHandler();
+    if (actionBarManager != null) {
+      actionBarManager.cancel();
+    }
     if(forceDisable) {
       return;
     }
@@ -389,6 +393,9 @@ public class PluginMain extends JavaPlugin implements IPluginMain {
     if(getArenaRegistry() != null) {
       try {
         for(IPluginArena arena : getArenaRegistry().getArenas()) {
+          if (arena instanceof PluginArena) {
+            ((PluginArena) arena).cancel();
+          }
           getArenaManager().stopGame(true, arena);
           arena.getMapRestorerManager().fullyRestoreArena();
         }

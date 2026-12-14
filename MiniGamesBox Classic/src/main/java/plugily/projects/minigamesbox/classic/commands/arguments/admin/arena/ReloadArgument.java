@@ -64,14 +64,12 @@ public class ReloadArgument {
 
         new MessageBuilder("&cStopping arenas... Waiting for completion of restarting stage! (ETA: " + time + " s)").prefix().send(sender);
 
-        Bukkit.getAsyncScheduler().runDelayed(registry.getPlugin(), task ->
-        Bukkit.getGlobalRegionScheduler().execute(registry.getPlugin(), () -> {
-            registry.getPlugin().reloadConfig();
-            registry.getPlugin().getLanguageManager().reloadLanguage();
-            registry.getPlugin().getArenaRegistry().registerArenas();
-            new MessageBuilder("COMMANDS_ADMIN_RELOAD_SUCCESS").asKey().send(sender);
-        }),
-        time * 50L, TimeUnit.MILLISECONDS);    
+        Bukkit.getGlobalRegionScheduler().runDelayed(registry.getPlugin(), task -> {
+          registry.getPlugin().reloadConfig();
+          registry.getPlugin().getLanguageManager().reloadLanguage();
+          registry.getPlugin().getArenaRegistry().registerArenas();
+          new MessageBuilder("COMMANDS_ADMIN_RELOAD_SUCCESS").asKey().send(sender);
+        }, Math.max(1L, time * 20L));
       }
     });
   }

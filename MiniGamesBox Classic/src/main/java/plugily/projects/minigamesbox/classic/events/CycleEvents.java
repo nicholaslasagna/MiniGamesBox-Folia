@@ -18,8 +18,6 @@
 
 package plugily.projects.minigamesbox.classic.events;
 
-import java.util.concurrent.TimeUnit;
-
 import org.bukkit.Bukkit;
 import org.bukkit.GameRule;
 import org.bukkit.World;
@@ -43,14 +41,12 @@ public class CycleEvents implements Listener {
   public CycleEvents(PluginMain plugin) {
     this.plugin = plugin;
     plugin.getServer().getPluginManager().registerEvents(this, plugin);
-    Bukkit.getAsyncScheduler().runDelayed(plugin, task ->
-        Bukkit.getGlobalRegionScheduler().execute(plugin, this::changeWorldCycles),
-    20L * 5, TimeUnit.MILLISECONDS);
+    Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> changeWorldCycles(), 5L * 20L);
   }
 
   @EventHandler
   public void onGameJoinEvent(PlugilyGameJoinAttemptEvent event) {
-    changeWorldCycles();
+    Bukkit.getGlobalRegionScheduler().execute(plugin, this::changeWorldCycles);
   }
 
   private void changeWorldCycles() {

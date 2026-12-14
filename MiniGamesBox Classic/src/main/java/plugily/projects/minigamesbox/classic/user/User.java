@@ -31,7 +31,6 @@ import plugily.projects.minigamesbox.classic.handlers.language.MessageBuilder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 /**
@@ -42,7 +41,9 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 public class User implements IUser {
 
   private static PluginMain plugin;
-  private static long cooldownCounter = 0;
+  // One increment per second of game time, shared by all player regions.
+  private static volatile long cooldownCounter;
+  private static volatile ScheduledTask cooldownTask;
   private final UUID uuid;
   private boolean spectator = false;
   private boolean permanentSpectator = false;
@@ -64,10 +65,22 @@ public class User implements IUser {
     User.plugin = plugin;
   }
 
-  public static void cooldownHandlerTask() {
-  ScheduledTask task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-      Bukkit.getGlobalRegionScheduler().execute(plugin, () -> cooldownCounter++);
-  }, 20L, 20L, TimeUnit.MILLISECONDS);
+  public static synchronized void cooldownHandlerTask() {
+    if (cooldownTask == null || cooldownTask.isCancelled()) {
+      cooldownTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin,
+          task -> {
+            if (task == cooldownTask) {
+              cooldownCounter++;
+            }
+          }, 20L, 20L);
+    }
+  }
+
+  public static synchronized void stopCooldownHandler() {
+    if (cooldownTask != null) {
+      cooldownTask.cancel();
+      cooldownTask = null;
+    }
   }
 
   @Override
@@ -194,7 +207,7 @@ public class User implements IUser {
   @Override
   public double getCooldown(String key) {
     double cooldown = cooldowns.getOrDefault(key, 0.0);
-    return cooldown <= cooldownCounter ? 0 : cooldown - cooldownCounter;
+    return Math.max(0.0, cooldown - cooldownCounter);
   }
 
   @Override

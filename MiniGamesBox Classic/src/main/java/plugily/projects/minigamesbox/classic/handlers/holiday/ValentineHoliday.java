@@ -23,19 +23,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityShootBowEvent;
-import org.bukkit.scheduler.BukkitRunnable;
 import plugily.projects.minigamesbox.classic.PluginMain;
 import plugily.projects.minigamesbox.classic.handlers.language.MessageBuilder;
 import plugily.projects.minigamesbox.classic.handlers.powerup.Powerup;
 import plugily.projects.minigamesbox.classic.utils.version.VersionUtils;
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.EntityType;
 
 
 import java.time.LocalDateTime;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * @author Tigerpanzer_02
@@ -75,15 +71,12 @@ public class ValentineHoliday implements Holiday, Listener {
           return;
       }
       Entity en = e.getProjectile();
-      ScheduledTask task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-          // Ensure Bukkit API calls run on the main thread
-          Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-              if (en.isOnGround() || en.isDead()) {
-                  scheduledTask.cancel();
-                  return;
-              }
-              VersionUtils.sendParticles("HEART", (Set<Player>) null, en.getLocation(), 1);
-          });
-      }, 1L, 1L, TimeUnit.MILLISECONDS);
+      en.getScheduler().runAtFixedRate(plugin, task -> {
+        if (en.isOnGround() || en.isDead()) {
+          task.cancel();
+          return;
+        }
+        VersionUtils.sendParticles("HEART", (Set<Player>) null, en.getLocation(), 1);
+      }, null, 1L, 1L);
   }
 }

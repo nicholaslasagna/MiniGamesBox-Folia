@@ -31,11 +31,10 @@ import plugily.projects.minigamesbox.classic.utils.version.VersionUtils;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 /**
@@ -47,82 +46,74 @@ public class ActionBarManager extends BukkitRunnable {
 
   private final PluginMain plugin;
   private final int period = 10;
-  private Map<Player, List<ActionBar>> actionBars = new HashMap<>();
-  private Map<String, Integer> flashing = new HashMap<>();
-
+  private final Map<Player, List<ActionBar>> actionBars = new ConcurrentHashMap<>();
+  private final ScheduledTask task;
 
   public ActionBarManager(PluginMain plugin) {
     this.plugin = plugin;
-    ScheduledTask task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-        // Wrap any Bukkit API calls to run on the main thread:
-        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-            // Your repeating code here.
-        });
-    }, 0L, period, TimeUnit.MILLISECONDS);
+    task = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, ignored -> run(), 1L, period);
   }
 
-  @SuppressWarnings("deprecation")
+  @Override
+  public void cancel() {
+    task.cancel();
+    actionBars.clear();
+  }
+
+  @Override
+  public boolean isCancelled() {
+    return task.isCancelled();
+  }
+
   @Override
   public void run() {
-    if(actionBars.isEmpty()) {
-      return;
-    }
-    for(Map.Entry<Player, List<ActionBar>> actionBarList : new HashMap<>(actionBars).entrySet()) {
-      Player player = actionBarList.getKey();
-      IPluginArena arena = plugin.getArenaRegistry().getArena(player);
-      List<ActionBar> bars = new ArrayList<>(actionBarList.getValue());
-      if(bars.isEmpty()) {
-        return;
+    actionBars.forEach((player, bars) -> {
+      Runnable retire = () -> actionBars.remove(player, bars);
+      if (player.getScheduler().run(plugin, ignored -> render(player, bars), retire) == null) {
+        retire.run();
       }
-      new ArrayList<>(actionBarList.getValue()).stream().max(Comparator.comparingInt(ActionBar::getPriority)).ifPresent(actionBar -> {
-        switch(actionBar.getActionBarType()) {
-          case FLASHING:
-            if(flashing.containsKey(actionBar.getKey())) {
-              List<String> messages = plugin.getLanguageManager().getLanguageListFromKey(actionBar.getKey());
-              int size = flashing.get(actionBar.getKey());
-              if(size >= messages.size()) {
-                flashing.put(actionBar.getKey(), 0);
-              } else {
-                flashing.put(actionBar.getKey(), size + 1);
-              }
-              VersionUtils.sendActionBar(player, new MessageBuilder(messages.get(size)).integer((actionBar.getTicks() - actionBar.getExecutedTicks()) / 20).player(player).arena(arena).build());
-              break;
-            }
-            flashing.put(actionBar.getKey(), -1);
-            break;
-          case COOLDOWN:
-            bars.remove(actionBar);
-            VersionUtils.sendActionBar(player, actionBar.getMessage().integer((actionBar.getTicks() - actionBar.getExecutedTicks()) / 20).player(player).arena(arena).build());
-            break;
-          case DISPLAY:
-            VersionUtils.sendActionBar(player, actionBar.getMessage().integer((actionBar.getTicks() - actionBar.getExecutedTicks()) / 20).player(player).arena(arena).build());
-            break;
-          case PROGRESS:
-            String progress = StringFormatUtils.getProgressBar(actionBar.getExecutedTicks() + 10, actionBar.getTicks(),
-                10, "█", ChatColor.COLOR_CHAR + "a", ChatColor.COLOR_CHAR + "c");
-            VersionUtils.sendActionBar(player, actionBar.getMessage().value(progress).integer((actionBar.getTicks() - actionBar.getExecutedTicks()) / 20).player(player).arena(arena).build());
-            break;
-          default:
-            break;
-        }
-      });
-      for(ActionBar actionBar : bars) {
-        if(actionBar.getActionBarType() == ActionBar.ActionBarType.COOLDOWN || actionBar.getActionBarType() == ActionBar.ActionBarType.PROGRESS) {
-          actionBar.addExecutedTicks(period);
-        }
-        removeFinishedActionBar(player, actionBar);
-      }
-    }
+    });
   }
 
-  private void removeFinishedActionBar(Player player, ActionBar actionBar) {
-    if(actionBar.getExecutedTicks() >= actionBar.getTicks()) {
-      if(actionBar.getActionBarType() == ActionBar.ActionBarType.FLASHING) {
-        VersionUtils.sendActionBar(player, "");
-        flashing.remove(actionBar.getKey());
-      }
-      actionBars.get(player).remove(actionBar);
+  private void render(Player player, List<ActionBar> bars) {
+    if (actionBars.get(player) != bars) {
+      return;
     }
+    IPluginArena arena = plugin.getArenaRegistry().getArena(player);
+    List<ActionBar> snapshot = new ArrayList<>(bars);
+    snapshot.stream().max(Comparator.comparingInt(ActionBar::getPriority)).ifPresent(actionBar -> {
+      int seconds = (actionBar.getTicks() - actionBar.getExecutedTicks()) / 20;
+      MessageBuilder message;
+      switch (actionBar.getActionBarType()) {
+        case FLASHING:
+          List<String> messages = plugin.getLanguageManager().getLanguageListFromKey(actionBar.getKey());
+          if (messages.isEmpty()) {
+            return;
+          }
+          int frame = (actionBar.getExecutedTicks() / period) % messages.size();
+          message = new MessageBuilder(messages.get(frame));
+          break;
+        case COOLDOWN:
+        case DISPLAY:
+          message = actionBar.getMessage();
+          break;
+        case PROGRESS:
+          String progress = StringFormatUtils.getProgressBar(actionBar.getExecutedTicks() + period,
+              actionBar.getTicks(), 10, "█", ChatColor.COLOR_CHAR + "a", ChatColor.COLOR_CHAR + "c");
+          message = actionBar.getMessage().value(progress);
+          break;
+        default:
+          return;
+      }
+      VersionUtils.sendActionBar(player, message.integer(seconds).player(player).arena(arena).build());
+    });
+    for (ActionBar actionBar : snapshot) {
+      actionBar.addExecutedTicks(period);
+      if (actionBar.getExecutedTicks() >= actionBar.getTicks()) {
+        bars.remove(actionBar);
+      }
+    }
+    actionBars.computeIfPresent(player, (key, current) -> current.isEmpty() ? null : current);
   }
 
   public Map<Player, List<ActionBar>> getActionBars() {
@@ -130,17 +121,13 @@ public class ActionBarManager extends BukkitRunnable {
   }
 
   public void addActionBar(Player player, ActionBar actionBar) {
-    if(actionBars.containsKey(player)) {
-      List<ActionBar> bars = actionBars.get(player);
-      if(bars.stream().anyMatch(bar -> bar.getActionBarType() == ActionBar.ActionBarType.DISPLAY) && bars.stream().anyMatch(bar -> bar.getPriority() == actionBar.getPriority())) {
-        List<ActionBar> displayBars = bars.stream().filter(bar -> bar.getActionBarType() == ActionBar.ActionBarType.DISPLAY).filter(bar -> bar.getPriority() == actionBar.getPriority()).collect(Collectors.toList());
-        bars.removeAll(displayBars);
-      }
+    actionBars.compute(player, (key, existing) -> {
+      List<ActionBar> bars = existing == null ? new CopyOnWriteArrayList<>() : existing;
+      bars.removeIf(bar -> bar.getActionBarType() == ActionBar.ActionBarType.DISPLAY
+          && bar.getPriority() == actionBar.getPriority());
       bars.add(actionBar);
-      actionBars.put(player, bars);
-      return;
-    }
-    actionBars.put(player, new ArrayList<>(Collections.singleton(actionBar)));
+      return bars;
+    });
   }
 
   public void clearActionBarsFromPlayer(Player player) {

@@ -44,7 +44,7 @@ import plugily.projects.minigamesbox.classic.utils.version.VersionUtils;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import java.util.*;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @author Tigerpanzer_02
@@ -56,7 +56,8 @@ public class PluginArena extends BukkitRunnable implements IPluginArena {
   private static PluginMain plugin;
   private final String id;
 
-  private final Set<Player> players = new HashSet<>();
+  private final Set<Player> players = ConcurrentHashMap.newKeySet();
+  private volatile ScheduledTask arenaTask;
 
   //all arena values that are integers, contains constant and floating values
   private Map<String, ArenaOption> arenaOptions = new HashMap<>();
@@ -69,7 +70,7 @@ public class PluginArena extends BukkitRunnable implements IPluginArena {
   private BossbarManager bossbarManager;
   private PluginMapRestorerManager mapRestorerManager;
 
-  private IArenaState iArenaState = IArenaState.WAITING_FOR_PLAYERS;
+  private volatile IArenaState iArenaState = IArenaState.WAITING_FOR_PLAYERS;
   private String mapName = "";
   private boolean forceStart = false;
   private boolean forceArenaState = false;
@@ -387,12 +388,32 @@ public class PluginArena extends BukkitRunnable implements IPluginArena {
     gameLocations.put(GameLocation.END, endLoc);
   }
 
-  public void start() {
+  public synchronized void start() {
+    if (arenaTask != null && !arenaTask.isCancelled()) {
+      return;
+    }
     plugin.getDebugger().debug("[{0}] Instance started", id);
-  ScheduledTask task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-      // Your repeating code here
-  }, 20L, 20L, TimeUnit.MILLISECONDS);
+    // The arena state machine uses ticks. Run it where the arena is located.
+    arenaTask = Bukkit.getRegionScheduler().runAtFixedRate(plugin, getStartLocation(), task -> {
+      if (task == arenaTask) {
+        run();
+      }
+    }, 20L, 20L);
     setArenaState(IArenaState.WAITING_FOR_PLAYERS, true);
+  }
+
+  @Override
+  public synchronized void cancel() {
+    if (arenaTask != null) {
+      arenaTask.cancel();
+      arenaTask = null;
+    }
+  }
+
+  @Override
+  public boolean isCancelled() {
+    ScheduledTask task = arenaTask;
+    return task == null || task.isCancelled();
   }
 
   @Override

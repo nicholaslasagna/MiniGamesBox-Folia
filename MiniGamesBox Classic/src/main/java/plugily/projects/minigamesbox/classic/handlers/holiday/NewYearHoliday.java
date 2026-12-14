@@ -25,17 +25,13 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitRunnable;
 import plugily.projects.minigamesbox.classic.PluginMain;
 import plugily.projects.minigamesbox.classic.utils.version.VersionUtils;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.EntityType;
 
 
 import java.time.LocalDateTime;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 /**
  * @author Tigerpanzer_02
@@ -84,15 +80,12 @@ public class NewYearHoliday implements Holiday, Listener {
           return;
       }
       Entity en = e.getProjectile();
-      ScheduledTask task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-          // Switch to the main thread for Bukkit API calls:
-          Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-              if (en.isOnGround() || en.isDead()) {
-                  scheduledTask.cancel();
-                  return;
-              }
-              VersionUtils.sendParticles("FIREWORKS_SPARK", (Set<Player>) null, en.getLocation(), 1);
-          });
-      }, 1L, 1L, TimeUnit.MILLISECONDS);
+      en.getScheduler().runAtFixedRate(plugin, task -> {
+        if (en.isOnGround() || en.isDead()) {
+          task.cancel();
+          return;
+        }
+        VersionUtils.sendParticles("FIREWORKS_SPARK", (Set<Player>) null, en.getLocation(), 1);
+      }, null, 1L, 1L);
   }
 }
