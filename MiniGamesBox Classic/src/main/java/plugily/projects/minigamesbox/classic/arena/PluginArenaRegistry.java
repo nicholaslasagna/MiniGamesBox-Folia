@@ -124,6 +124,9 @@ public class PluginArenaRegistry implements IPluginArenaRegistry {
 
   @Override
   public void unregisterArena(IPluginArena arena) {
+    if (arena instanceof PluginArena) {
+      ((PluginArena) arena).cancel();
+    }
     plugin.getArenaManager().stopGame(true, arena);
     for(Player player : new HashSet<>(arena.getPlayers())) {
       plugin.getArenaManager().leaveAttempt(player, arena);

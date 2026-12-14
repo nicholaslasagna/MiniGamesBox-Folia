@@ -34,7 +34,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * @author Tigerpanzer_02
@@ -55,9 +54,7 @@ public class UserManager implements IUserManager {
     } else {
       database = new FileStats(plugin);
     }
-    Bukkit.getAsyncScheduler().runDelayed(plugin, task -> 
-        Bukkit.getGlobalRegionScheduler().execute(plugin, this::loadStatsForPlayersOnline),
-    40L, TimeUnit.MILLISECONDS);
+    Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> loadStatsForPlayersOnline(), 40L);
   }
 
   private void loadStatsForPlayersOnline() {

@@ -26,7 +26,6 @@ import plugily.projects.minigamesbox.classic.PluginMain;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * @author Tigerpanzer_02
@@ -50,16 +49,13 @@ public class HolidayManager {
     registeredHolidays.add(new HalloweenHoliday());
     registeredHolidays.add(new ValentineHoliday());
 
-    Bukkit.getAsyncScheduler().runDelayed(plugin, task ->
     Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-        LocalDateTime time = LocalDateTime.now();
-        registeredHolidays.stream()
-            .filter(h -> h.isHoliday(time))
-            .forEach(h -> {
-                h.enable(plugin);
-                enabledHolidays.add(h);
-            });
-    }), 0L, TimeUnit.MILLISECONDS);
+      LocalDateTime time = LocalDateTime.now();
+      registeredHolidays.stream().filter(h -> h.isHoliday(time)).forEach(h -> {
+        h.enable(plugin);
+        enabledHolidays.add(h);
+      });
+    });
   }
 
   /**

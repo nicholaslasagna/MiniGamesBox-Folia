@@ -18,7 +18,6 @@
 package plugily.projects.minigamesbox.classic.handlers.holiday;
 
 import com.cryptomorin.xseries.XMaterial;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -32,9 +31,6 @@ import plugily.projects.minigamesbox.classic.handlers.powerup.Powerup;
 import plugily.projects.minigamesbox.classic.utils.version.VersionUtils;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * @author Tigerpanzer_02
@@ -73,18 +69,12 @@ public class AprilFoolsHoliday implements Holiday, Listener {
     if(!plugin.getRandom().nextBoolean()) {
       return;
     }
-    final List<Item> diamonds = new ArrayList<>();
     for(int i = 0; i < plugin.getRandom().nextInt(6); i++) {
       Item item = entity.getWorld().dropItem(entity.getLocation(), XMaterial.DIAMOND.parseItem());
       item.setPickupDelay(1000000);
       item.setVelocity(getRandomVector());
-      diamonds.add(item);
+      item.getScheduler().runDelayed(plugin, task -> item.remove(), null, 30L);
     }
-    Bukkit.getAsyncScheduler().runDelayed(plugin, task ->
-        Bukkit.getGlobalRegionScheduler().execute(plugin, () -> {
-            diamonds.forEach(Item::remove);
-            diamonds.clear();
-        }), 30L, TimeUnit.MILLISECONDS);
   }
 
   @EventHandler
